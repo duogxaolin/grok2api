@@ -9,3 +9,4 @@ dist/
 docs/
 *.tgz
 .DS_Store
+accounts.json

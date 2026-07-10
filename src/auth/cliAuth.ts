@@ -97,6 +97,42 @@ export function updateGrokCliAuthTokens(
   return true;
 }
 
+/** Issuer::client_id map key used by official `grok login` / CLI. */
+export function grokCliAuthMapKey(env: Record<string, string | undefined> = process.env) {
+  const clientId = env.GROK_BUILD_OAUTH_CLIENT_ID || DEFAULT_CLIENT_ID;
+  return `https://auth.x.ai::${clientId}`;
+}
+
+/**
+ * Replace the preferred CLI auth entry with the given account tokens so
+ * `grok` CLI (and gateway CLI-auth fallback) use this account next.
+ */
+export function writePreferredGrokCliAuth(
+  path: string,
+  account: {
+    access: string;
+    refresh?: string;
+    expires?: number;
+    email?: string;
+    tokenEndpoint?: string;
+  },
+  env: Record<string, string | undefined> = process.env,
+) {
+  const key = grokCliAuthMapKey(env);
+  const existing = readGrokCliAuthFile(path)[key];
+  const entry: GrokCliAuthEntry = {
+    ...(existing ?? {}),
+    key: account.access,
+    oidc_client_id: env.GROK_BUILD_OAUTH_CLIENT_ID || DEFAULT_CLIENT_ID,
+    oidc_issuer: 'https://auth.x.ai',
+  };
+  if (account.refresh) entry.refresh_token = account.refresh;
+  if (account.expires !== undefined) entry.expires_at = new Date(account.expires).toISOString();
+  if (account.email?.trim()) entry.email = account.email.trim();
+  writeGrokCliAuthFile(path, { [key]: entry });
+  return { path, key, email: entry.email };
+}
+
 export function logoutGrokCliAuth(
   path: string,
   env: Record<string, string | undefined> = process.env,

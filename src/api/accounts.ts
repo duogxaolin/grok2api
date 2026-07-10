@@ -7,6 +7,7 @@ import {
   readGrokCliAuthFile,
   updateGrokCliAuthTokens,
   writeGrokCliAuthFile,
+  writePreferredGrokCliAuth,
 } from '../auth/cliAuth.js';
 import { refresh } from '../auth/oauth.js';
 import { type BillingUsage, fetchAllBillingUsage } from '../opencode/billing.js';
@@ -68,6 +69,8 @@ export type GrokAccountSummary = {
   hasRefresh: boolean;
   expires?: number;
   tokenEndpoint?: string;
+  /** True when this account currently backs `grok login` (~/.grok/auth.json). */
+  cliActive?: boolean;
   quota?: AccountQuota;
   quotaError?: string;
 };
@@ -388,7 +391,24 @@ function accountForWrite(account: GrokAccount) {
   };
 }
 
-function accountSummary(account: GrokAccount): GrokAccountSummary {
+function activeCliAccountId(env: AccountEnvironment = process.env): string | undefined {
+  try {
+    const auth = readGrokCliAuthFile(grokCliAuthPath(env));
+    const key = preferredGrokCliAuthKey(auth, env);
+    if (!key || !auth[key]) return undefined;
+    return grokCliAccountId(auth[key], key);
+  } catch {
+    return undefined;
+  }
+}
+
+function accountSummary(
+  account: GrokAccount,
+  options: { cliActiveId?: string } = {},
+): GrokAccountSummary {
+  const cliActive =
+    !!options.cliActiveId &&
+    (account.id === options.cliActiveId || account.cliAuthKey === options.cliActiveId);
   return {
     id: account.id,
     group: account.group,
@@ -398,11 +418,16 @@ function accountSummary(account: GrokAccount): GrokAccountSummary {
     hasRefresh: !!account.refresh,
     ...(account.expires !== undefined ? { expires: account.expires } : {}),
     ...(account.tokenEndpoint ? { tokenEndpoint: account.tokenEndpoint } : {}),
+    cliActive,
   };
 }
 
-export function accountSummaries(pool: GrokAccountPool): GrokAccountSummary[] {
-  return sortedAccounts(pool.accounts).map(accountSummary);
+export function accountSummaries(
+  pool: GrokAccountPool,
+  env: AccountEnvironment = process.env,
+): GrokAccountSummary[] {
+  const cliActiveId = activeCliAccountId(env);
+  return sortedAccounts(pool.accounts).map((account) => accountSummary(account, { cliActiveId }));
 }
 
 function accountQuotaBarFromUsage(usage: BillingUsage): AccountQuotaBar {
@@ -421,10 +446,12 @@ function accountQuotaBarFromUsage(usage: BillingUsage): AccountQuotaBar {
 
 export async function accountSummariesWithQuota(
   pool: GrokAccountPool,
+  env: AccountEnvironment = process.env,
 ): Promise<GrokAccountSummary[]> {
+  const cliActiveId = activeCliAccountId(env);
   return Promise.all(
     sortedAccounts(pool.accounts).map(async (account) => {
-      const summary = accountSummary(account);
+      const summary = accountSummary(account, { cliActiveId });
       if (account.disabled) return { ...summary, quotaError: 'account disabled' };
 
       try {
@@ -520,11 +547,19 @@ export function saveAccountToPoolFile(env: AccountEnvironment = process.env, acc
     throw new Error('GROK_BUILD_ACCOUNTS_FILE is required to save accounts from the admin UI.');
   }
 
+  // Replace same id/group, and also drop older rows that share the same token
+  // (e.g. OAuth previously saved as xai-<timestamp> then re-saved as email).
   persistPool({
     ...pool,
     source: 'accounts-file',
     accounts: [
-      ...pool.accounts.filter((existing) => accountKey(existing) !== accountKey(account)),
+      ...pool.accounts.filter((existing) => {
+        if (accountKey(existing) === accountKey(account)) return false;
+        if (account.access && existing.access && existing.access === account.access) return false;
+        if (account.refresh && existing.refresh && existing.refresh === account.refresh)
+          return false;
+        return true;
+      }),
       account,
     ],
   });
@@ -654,6 +689,51 @@ export function importGrokCliAuthToPoolFile(
   return resolveAccountPool(env);
 }
 
+/**
+ * Write a pool account into ~/.grok/auth.json so official Grok CLI uses it.
+ * Prefer accounts that already have access (+ ideally refresh) tokens.
+ */
+export async function activateAccountAsCliLogin(
+  env: AccountEnvironment = process.env,
+  target: { id: string; group?: string },
+) {
+  const pool = resolveAccountPool(env);
+  const group = target.group?.trim();
+  const account = pool.accounts.find(
+    (item) =>
+      (item.id === target.id || item.cliAuthKey === target.id) && (!group || item.group === group),
+  );
+  if (!account) {
+    throw new Error(`Account not found: ${group ? `${group}:` : ''}${target.id}`);
+  }
+  if (account.disabled) throw new Error(`Account is disabled: ${account.id}`);
+
+  // Refresh if needed so CLI gets a usable access token.
+  const access = await accountToken(pool, account);
+  if (!access) throw new Error(`Account has no access token: ${account.id}`);
+
+  const cliPath = grokCliAuthPath(env);
+  const written = writePreferredGrokCliAuth(
+    cliPath,
+    {
+      access,
+      ...(account.refresh ? { refresh: account.refresh } : {}),
+      ...(account.expires !== undefined ? { expires: account.expires } : {}),
+      email: account.id.includes('@') ? account.id : undefined,
+      ...(account.tokenEndpoint ? { tokenEndpoint: account.tokenEndpoint } : {}),
+    },
+    env,
+  );
+
+  return {
+    accountId: account.id,
+    group: account.group,
+    cliAuthPath: written.path,
+    cliAuthKey: written.key,
+    email: written.email ?? account.id,
+  };
+}
+
 export async function accountToken(pool: GrokAccountPool, account: GrokAccount) {
   if (account.access && !tokenIsExpiring(account.expires)) return account.access;
   if (!account.refresh) return account.access;
@@ -701,13 +781,20 @@ export function accountFromOAuthCredentials(
     refresh: string;
     expires: number;
     tokenEndpoint?: string;
+    email?: string;
+    name?: string;
+    sub?: string;
   },
   group = DEFAULT_GROUP,
 ) {
+  const email = credentials.email?.trim();
+  const sub = credentials.sub?.trim();
+  const id = (email?.includes('@') ? email : undefined) || sub || `xai-${new Date().toISOString()}`;
   return {
-    id: `xai-${new Date().toISOString()}`,
+    id,
     group,
     priority: 0,
+    disabled: false,
     access: credentials.access,
     refresh: credentials.refresh,
     expires: credentials.expires,

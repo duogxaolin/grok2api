@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { createServer } from 'node:http';
 import { platform } from 'node:os';
-import { beginGrokBuildOAuth } from '../auth/oauth.js';
+import { grokCliAuthPath } from '../auth/cliAuth.js';
+import { beginGrokBuildOAuth, fetchGrokUserProfile } from '../auth/oauth.js';
 import { payloadHasInputImage } from '../payload/sanitize.js';
 import {
   accountFromOAuthCredentials,
@@ -11,6 +12,7 @@ import {
   accountRetryLimit,
   accountSummariesWithQuota,
   accountToken,
+  activateAccountAsCliLogin,
   exportAccountPoolJson,
   type GrokAccount,
   type GrokAccountPool,
@@ -138,6 +140,8 @@ type LoginSession = {
   expiresAt: number;
   account?: ReturnType<typeof accountFromOAuthCredentials>;
   error?: string;
+  savedToPool?: boolean;
+  saveError?: string;
 };
 
 const loginSessions = new Map<string, LoginSession>();
@@ -265,12 +269,12 @@ function loginPage() {
             <input id="group" name="group" autocomplete="off" placeholder="default" value="default">
           </label>
           <div class="actions">
-            <button id="oauth" type="button">OAuth</button>
-            <button id="start" type="submit" class="secondary">Create login session</button>
+            <button id="oauth" type="button">Login with xAI</button>
+            <button id="start" type="submit" class="secondary">Create + open login</button>
             <button id="private" type="button" class="secondary" disabled>Open private login</button>
             <a id="normal" class="button secondary hidden" target="_blank" rel="noreferrer">Open login URL</a>
           </div>
-          <p class="muted">OAuth creates a session and opens auth.x.ai in a new tab. Finish authorization, then save the account.</p>
+          <p class="muted">Creates an OAuth session and opens auth.x.ai. Finish authorization — account email is fetched and auto-saved to the pool.</p>
           <div id="status" class="status"></div>
         </form>
         <div id="result" class="hidden">
@@ -317,6 +321,7 @@ function loginPage() {
     let timer;
     let latestAccount;
     let canLogout = false;
+    let canUseCli = false;
 
     const proxyBaseUrl = () => new URL('/v1', window.location.origin).toString().replace(/\\/+$/, '');
 
@@ -354,10 +359,15 @@ function loginPage() {
         : payload.source === 'accounts-file'
           ? 'accounts file'
           : payload.source || 'none';
-      poolMeta.textContent = payload.sourcePath
-        ? 'Source: ' + sourceLabel + ' · ' + payload.sourcePath + ' · mode: ' + payload.mode
-        : 'Source: ' + sourceLabel + ' · mode: ' + payload.mode;
+      const metaParts = [
+        'Source: ' + sourceLabel,
+        payload.sourcePath || null,
+        'mode: ' + payload.mode,
+        payload.cliAuthPath ? 'CLI auth: ' + payload.cliAuthPath : null,
+      ].filter(Boolean);
+      poolMeta.textContent = metaParts.join(' · ');
       canLogout = !!payload.canLogout;
+      canUseCli = !!payload.canUseCli;
       importCliButton.disabled = !payload.canImportCli;
       exportJsonButton.disabled = !payload.canExportJson;
       if (payload.canImportJson) {
@@ -434,11 +444,24 @@ function loginPage() {
         const record = document.createElement('div');
         record.className = 'record';
         const expires = account.expires ? new Date(account.expires).toLocaleString() : 'no expiry';
+        const canActivate = canUseCli && !account.disabled && (account.hasAccess || account.hasRefresh);
+        const cliBadge = account.cliActive
+          ? '<span class="tag">CLI active</span>'
+          : '';
+        const useCliButton = canActivate
+          ? (account.cliActive
+              ? '<button type="button" class="secondary use-cli" disabled data-id="' + escapeHtml(account.id) + '" data-group="' + escapeHtml(account.group) + '">CLI active</button>'
+              : '<button type="button" class="use-cli" data-id="' + escapeHtml(account.id) + '" data-group="' + escapeHtml(account.group) + '">Use for CLI</button>')
+          : '';
+        const detailButton =
+          '<button type="button" class="secondary view-quota" data-id="' + escapeHtml(account.id) + '">Hide quota</button>';
         record.innerHTML =
-          '<div class="row"><h3>' + escapeHtml(account.id) + '</h3><span class="tag">' + escapeHtml(account.group) + '</span></div>' +
+          '<div class="row"><h3>' + escapeHtml(account.id) + '</h3><div class="actions">' + cliBadge + '<span class="tag">' + escapeHtml(account.group) + '</span></div></div>' +
           '<div class="row muted"><span>priority ' + account.priority + '</span><span>' + expires + '</span></div>' +
-          quotaBlock(account) +
+          '<div class="account-quota" data-collapsed="0" style="display:grid">' + quotaBlock(account) + '</div>' +
           '<div class="row"><span class="tag">' + (account.hasAccess ? 'access' : 'no access') + '</span><span class="tag">' + (account.hasRefresh ? 'refresh' : 'no refresh') + '</span>' +
+          detailButton +
+          useCliButton +
           (canLogout ? '<button type="button" class="secondary logout" data-id="' + escapeHtml(account.id) + '" data-group="' + escapeHtml(account.group) + '">Log out</button>' : '') +
           '</div>';
         accounts.appendChild(record);
@@ -458,6 +481,38 @@ function loginPage() {
           }
           status.textContent = 'Account logged out.';
           renderAccounts(body);
+        });
+      }
+      for (const button of accounts.querySelectorAll('button.use-cli')) {
+        button.addEventListener('click', async () => {
+          if (button.disabled) return;
+          status.textContent = 'Activating account for Grok CLI...';
+          button.disabled = true;
+          const response = await fetch('/auth/grok-build/accounts/use-cli', {
+            method: 'POST',
+            headers: headers(),
+            body: JSON.stringify({ id: button.dataset.id, group: button.dataset.group })
+          });
+          const body = await response.json();
+          if (!response.ok) {
+            button.disabled = false;
+            status.textContent = body.error?.message || 'Could not activate account for CLI.';
+            return;
+          }
+          const email = body.activated?.email || button.dataset.id;
+          status.textContent = 'CLI login set to ' + email + '. Official grok CLI will use this account.';
+          renderAccounts(body);
+        });
+      }
+      for (const button of accounts.querySelectorAll('button.view-quota')) {
+        button.addEventListener('click', () => {
+          const record = button.closest('.record');
+          const block = record?.querySelector('.account-quota');
+          if (!block) return;
+          const collapsed = block.getAttribute('data-collapsed') === '1';
+          block.style.display = collapsed ? 'grid' : 'none';
+          block.setAttribute('data-collapsed', collapsed ? '0' : '1');
+          button.textContent = collapsed ? 'Hide quota' : 'View quota';
         });
       }
     };
@@ -484,16 +539,54 @@ function loginPage() {
       }
       clearInterval(timer);
       if (payload.status === 'success') {
-        status.textContent = 'OAuth complete. Credential received.';
         latestAccount = payload.account;
         accountJson.value = JSON.stringify(payload.account, null, 2);
         result.classList.remove('hidden');
+        if (payload.savedToPool) {
+          status.textContent = 'OAuth complete. Account auto-saved to pool.';
+          await loadAccounts();
+          return;
+        }
+        if (payload.saveError) {
+          status.textContent = 'OAuth complete, but auto-save failed: ' + payload.saveError + ' — use Save to account file.';
+          return;
+        }
+        // Fallback: try client-side save when server could not (writable pool available).
+        try {
+          const saveResponse = await fetch('/auth/grok-build/accounts', {
+            method: 'POST',
+            headers: headers(),
+            body: JSON.stringify({ account: payload.account })
+          });
+          const saveBody = await saveResponse.json();
+          if (saveResponse.ok) {
+            status.textContent = 'OAuth complete. Account auto-saved to pool.';
+            renderAccounts(saveBody);
+            return;
+          }
+          status.textContent = 'OAuth complete. Credential received — click Save to account file. (' +
+            (saveBody.error?.message || 'auto-save unavailable') + ')';
+        } catch {
+          status.textContent = 'OAuth complete. Credential received — click Save to account file.';
+        }
         return;
       }
       status.textContent = payload.error || 'Login failed.';
     };
 
-    const startLoginSession = async (openMode) => {
+    const openLoginUrl = (url) => {
+      // Prefer a new tab; if the browser blocks it, fall back to same-tab navigation.
+      const opened = window.open(url, '_blank', 'noopener,noreferrer');
+      if (opened) return 'tab';
+      try {
+        // last-chance popup attempt without features string (some blockers treat features as popup)
+        const retry = window.open(url, '_blank');
+        if (retry) return 'tab';
+      } catch {}
+      return 'blocked';
+    };
+
+    const startLoginSession = async (openMode = 'tab') => {
       clearInterval(timer);
       result.classList.add('hidden');
       latestAccount = undefined;
@@ -516,20 +609,24 @@ function loginPage() {
       privateButton.disabled = false;
       timer = setInterval(poll, 1500);
 
-      if (openMode === 'tab') {
-        const opened = window.open(payload.url, '_blank', 'noopener,noreferrer');
-        status.textContent = opened
-          ? 'OAuth tab opened. Finish xAI authorization, then return here.'
-          : 'Popup blocked. Use Open login URL, then finish xAI authorization.';
+      if (openMode === 'manual') {
+        status.textContent = 'OAuth session ready. Click Open login URL (or private login), then finish xAI authorization.';
         return;
       }
 
-      status.textContent = 'OAuth session ready. Open the login URL or private login, then finish xAI authorization.';
+      const how = openLoginUrl(payload.url);
+      if (how === 'tab') {
+        status.textContent = 'Login page opened. Finish xAI authorization, then return here.';
+        return;
+      }
+      status.textContent = 'Popup blocked — click the Open login URL button below to continue.';
+      // Focus the visible fallback link for one-click open.
+      try { normalLink.focus(); } catch {}
     };
 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
-      await startLoginSession('manual');
+      await startLoginSession('tab');
     });
 
     oauthButton.addEventListener('click', async () => {
@@ -700,6 +797,8 @@ function loginSessionJson(session: LoginSession) {
       status: session.status,
       group: session.group,
       account: session.account,
+      savedToPool: session.savedToPool === true,
+      ...(session.saveError ? { saveError: session.saveError } : {}),
     });
   }
   if (session.status === 'failed') {
@@ -724,12 +823,16 @@ async function accountPoolPayload(env: AnthropicApiEnvironment) {
     mode: pool.mode,
     source: pool.source ?? null,
     sourcePath: pool.sourcePath ?? null,
+    cliAuthPath: grokCliAuthPath(env),
     writable: pool.source === 'accounts-file' && !!pool.sourcePath,
     canImportCli: pool.source === 'accounts-file' && !!pool.sourcePath,
     canImportJson: pool.source === 'accounts-file' && !!pool.sourcePath,
     canExportJson: pool.accounts.length > 0,
     canLogout: pool.source === 'accounts-file' || pool.source === 'grok-cli',
-    accounts: await accountSummariesWithQuota(pool),
+    canUseCli: pool.accounts.some(
+      (account) => !account.disabled && (!!account.access || !!account.refresh),
+    ),
+    accounts: await accountSummariesWithQuota(pool, env),
   };
 }
 
@@ -852,7 +955,35 @@ async function importCliAuthAccount(request: Request, env: AnthropicApiEnvironme
   return Response.json(await accountPoolPayload(env));
 }
 
-async function createLoginSession(request: Request) {
+async function useAccountAsCliLogin(request: Request, env: AnthropicApiEnvironment) {
+  const body = await requestJson(request);
+  const payload = isRecord(body) && isRecord(body.account) ? body.account : body;
+  if (!isRecord(payload) || !textField(payload.id)) {
+    throw new AnthropicApiError(
+      400,
+      'invalid_request_error',
+      '`id` is required to activate a CLI login account.',
+    );
+  }
+  try {
+    const activated = await activateAccountAsCliLogin(env, {
+      id: textField(payload.id) ?? '',
+      group: textField(payload.group),
+    });
+    return Response.json({
+      ...(await accountPoolPayload(env)),
+      activated,
+    });
+  } catch (cause) {
+    throw new AnthropicApiError(
+      400,
+      'invalid_request_error',
+      cause instanceof Error ? cause.message : String(cause),
+    );
+  }
+}
+
+async function createLoginSession(request: Request, env: AnthropicApiEnvironment = process.env) {
   cleanupLoginSessions();
   const body = await requestJson(request);
   const group =
@@ -873,17 +1004,39 @@ async function createLoginSession(request: Request) {
   loginSessions.set(id, session);
 
   void oauthSession.finish().then(
-    (credentials) => {
-      session.status = 'success';
-      session.account = accountFromOAuthCredentials(
+    async (credentials) => {
+      const profile =
+        credentials.email || credentials.sub
+          ? {
+              email: typeof credentials.email === 'string' ? credentials.email : undefined,
+              name: typeof credentials.name === 'string' ? credentials.name : undefined,
+              sub: typeof credentials.sub === 'string' ? credentials.sub : undefined,
+            }
+          : await fetchGrokUserProfile(credentials.access).catch(() => undefined);
+      const account = accountFromOAuthCredentials(
         {
           access: credentials.access,
           refresh: credentials.refresh,
           expires: credentials.expires,
           tokenEndpoint: credentials.tokenEndpoint as string | undefined,
+          ...(profile?.email ? { email: profile.email } : {}),
+          ...(profile?.name ? { name: profile.name } : {}),
+          ...(profile?.sub ? { sub: profile.sub } : {}),
         },
         group,
       );
+      // Auto-save into the accounts pool when a writable accounts file is configured.
+      try {
+        const pool = resolveAccountPool(env);
+        if (pool.source === 'accounts-file' && pool.sourcePath) {
+          saveAccountToPoolFile(env, account);
+          session.savedToPool = true;
+        }
+      } catch (cause) {
+        session.saveError = cause instanceof Error ? cause.message : String(cause);
+      }
+      session.status = 'success';
+      session.account = account;
       session.expiresAt = Date.now() + LOGIN_SESSION_TTL_MS;
     },
     (cause: unknown) => {
@@ -1232,6 +1385,10 @@ export async function handleAnthropicApiRequest(
       return importCliAuthAccount(request, options.env ?? process.env);
     }
 
+    if (request.method === 'POST' && pathname === '/auth/grok-build/accounts/use-cli') {
+      return useAccountAsCliLogin(request, options.env ?? process.env);
+    }
+
     if (request.method === 'GET' && pathname === '/auth/grok-build/accounts/export') {
       return exportAccountsJson(options.env ?? process.env);
     }
@@ -1241,7 +1398,7 @@ export async function handleAnthropicApiRequest(
     }
 
     if (request.method === 'POST' && pathname === '/auth/grok-build/sessions') {
-      return createLoginSession(request);
+      return createLoginSession(request, options.env ?? process.env);
     }
 
     if (pathname.startsWith('/auth/grok-build/sessions/')) {
