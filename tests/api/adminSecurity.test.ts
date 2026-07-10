@@ -32,7 +32,12 @@ describe('admin security helpers', () => {
   });
 
   it('creates and verifies admin session tokens when password is set', () => {
-    const env = { GROK_BUILD_ADMIN_PASSWORD: 's3cret', GROK_BUILD_ADMIN_SESSION_SECRET: 'salt' };
+    // Intentionally non-secret fixtures for unit tests only.
+    const password = 'test-password-not-a-secret';
+    const env = {
+      GROK_BUILD_ADMIN_PASSWORD: password,
+      GROK_BUILD_ADMIN_SESSION_SECRET: 'test-session-secret-not-a-secret',
+    };
     expect(adminPasswordRequired(env)).toBe(true);
     const token = createAdminSessionToken(env);
     expect(verifyAdminSessionToken(token, env)).toBe(true);
@@ -50,8 +55,8 @@ describe('admin security helpers', () => {
     );
     expect(unlocked).toBeUndefined();
     expect(parseCookieHeader(cookie)[ADMIN_SESSION_COOKIE]).toBe(token);
-    expect(passwordsMatch('s3cret', 's3cret')).toBe(true);
-    expect(passwordsMatch('nope', 's3cret')).toBe(false);
+    expect(passwordsMatch(password, password)).toBe(true);
+    expect(passwordsMatch('test-password-mismatch', password)).toBe(false);
   });
 
   it('summarizes deploy security tips for local and vps', () => {

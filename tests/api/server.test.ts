@@ -152,8 +152,9 @@ describe('Anthropic API handler', () => {
   it('optionally locks admin management behind GROK_BUILD_ADMIN_PASSWORD', async () => {
     const env = {
       GROK_BUILD_API_KEY: 'local-key',
-      GROK_BUILD_ADMIN_PASSWORD: 'admin-pass',
-      GROK_BUILD_ADMIN_SESSION_SECRET: 'test-secret',
+      // Intentionally non-secret fixtures for unit tests only.
+      GROK_BUILD_ADMIN_PASSWORD: 'test-password-not-a-secret',
+      GROK_BUILD_ADMIN_SESSION_SECRET: 'test-session-secret-not-a-secret',
       GROK_BUILD_DEPLOY_MODE: 'vps',
       GROK_BUILD_DISABLE_CLI_AUTH: '1',
     };
@@ -183,7 +184,7 @@ describe('Anthropic API handler', () => {
       new Request('http://local/auth/grok-build/unlock', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ password: 'admin-pass' }),
+        body: JSON.stringify({ password: 'test-password-not-a-secret' }),
       }),
       { env },
     );

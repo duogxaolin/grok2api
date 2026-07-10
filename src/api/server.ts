@@ -26,7 +26,6 @@ import {
   shouldRetryWithAnotherAccount,
 } from './accounts.js';
 import {
-  adminPasswordRequired,
   adminSessionCookieHeader,
   adminUnlockError,
   clearAdminSessionCookieHeader,
