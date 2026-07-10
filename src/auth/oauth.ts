@@ -400,8 +400,37 @@ export type OAuthCredentials = {
   access: string;
   refresh: string;
   expires: number;
+  email?: string;
+  name?: string;
+  sub?: string;
   [key: string]: unknown;
 };
+
+const USERINFO_URL = `${ISSUER}/oauth2/userinfo`;
+
+/** Best-effort profile lookup for account labeling (email preferred). */
+export async function fetchGrokUserProfile(accessToken: string) {
+  const response = await fetch(USERINFO_URL, {
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      accept: 'application/json',
+    },
+  });
+  if (!response.ok) return undefined;
+  const payload = (await response.json().catch(() => undefined)) as
+    | Record<string, unknown>
+    | undefined;
+  if (!payload || typeof payload !== 'object') return undefined;
+  const email = typeof payload.email === 'string' ? payload.email.trim() : '';
+  const name = typeof payload.name === 'string' ? payload.name.trim() : '';
+  const sub = typeof payload.sub === 'string' ? payload.sub.trim() : '';
+  if (!email && !name && !sub) return undefined;
+  return {
+    ...(email ? { email } : {}),
+    ...(name ? { name } : {}),
+    ...(sub ? { sub } : {}),
+  };
+}
 
 export type OAuthLoginCallbacks = {
   onAuth: (payload: { url: string; instructions: string }) => void;
@@ -472,6 +501,10 @@ export async function beginGrokBuildOAuth(
           verifier,
         );
         credentials.discovery = discovery;
+        const profile = await fetchGrokUserProfile(credentials.access).catch(() => undefined);
+        if (profile?.email) credentials.email = profile.email;
+        if (profile?.name) credentials.name = profile.name;
+        if (profile?.sub) credentials.sub = profile.sub;
         return credentials;
       } finally {
         callback.server.close();

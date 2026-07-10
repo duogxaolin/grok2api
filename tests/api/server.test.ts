@@ -648,7 +648,7 @@ describe('Anthropic API handler', () => {
     expect(login.status).toBe(200);
     const loginHtml = await login.text();
     expect(loginHtml).toContain('Grok Build admin');
-    expect(loginHtml).toContain('>OAuth</button>');
+    expect(loginHtml).toContain('>Login with xAI</button>');
     expect(loginHtml).toContain('Proxy API key');
     expect(loginHtml).toContain('progress-track');
     expect(loginHtml).toContain('quota-pct');
@@ -881,6 +881,79 @@ describe('Anthropic API handler', () => {
     await expect(imported.json()).resolves.toMatchObject({
       accounts: [{ id: 'cli@example.com', group: 'default', hasAccess: true, hasRefresh: true }],
     });
+  });
+
+  it('activates a pool account as Grok CLI login through the admin API', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'grok-server-use-cli-'));
+    tempDirs.push(dir);
+    writeFileSync(
+      join(dir, 'accounts.json'),
+      JSON.stringify({
+        mode: 'balanced',
+        groups: [
+          {
+            id: 'default',
+            accounts: [
+              {
+                id: 'alpha@example.com',
+                access: 'access-alpha',
+                refresh: 'refresh-alpha',
+                expires: Date.parse('2030-01-01T00:00:00.000Z'),
+              },
+              {
+                id: 'beta@example.com',
+                access: 'access-beta',
+                refresh: 'refresh-beta',
+                expires: Date.parse('2031-01-01T00:00:00.000Z'),
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    writeFileSync(join(dir, 'auth.json'), '{}');
+    const env = {
+      GROK_BUILD_API_KEY: 'local-key',
+      GROK_BUILD_ACCOUNTS_FILE: join(dir, 'accounts.json'),
+      GROK_AUTH_FILE: join(dir, 'auth.json'),
+    };
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        config: {
+          monthlyLimit: { val: 100 },
+          used: { val: 1 },
+          billingPeriodEnd: '2026-08-01T00:00:00+00:00',
+        },
+      }),
+    );
+
+    try {
+      const activated = await handleAnthropicApiRequest(
+        new Request('http://local/auth/grok-build/accounts/use-cli', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-api-key': 'local-key' },
+          body: JSON.stringify({ id: 'beta@example.com', group: 'default' }),
+        }),
+        { env },
+      );
+      expect(activated.status).toBe(200);
+      await expect(activated.json()).resolves.toMatchObject({
+        canUseCli: true,
+        activated: {
+          accountId: 'beta@example.com',
+          email: 'beta@example.com',
+          cliAuthPath: join(dir, 'auth.json'),
+        },
+        accounts: expect.arrayContaining([
+          expect.objectContaining({ id: 'alpha@example.com', cliActive: false }),
+          expect.objectContaining({ id: 'beta@example.com', cliActive: true }),
+        ]),
+      });
+      expect(readFileSync(join(dir, 'auth.json'), 'utf8')).toContain('access-beta');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it('converts streaming text and tool call Responses events to Anthropic SSE', async () => {
