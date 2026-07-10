@@ -162,131 +162,324 @@ function loginPage() {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Grok Build admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-    body { margin: 0; min-height: 100vh; background: Canvas; color: CanvasText; }
-    main { width: min(1120px, calc(100vw - 32px)); margin: 28px auto; display: grid; gap: 18px; }
-    header { display: flex; align-items: end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-    h1, h2, h3, p { margin: 0; letter-spacing: 0; }
-    h1 { font-size: 24px; line-height: 1.2; }
-    h2 { font-size: 16px; line-height: 1.3; }
-    h3 { font-size: 14px; line-height: 1.3; }
-    p, .muted { color: color-mix(in srgb, CanvasText 68%, Canvas 32%); line-height: 1.5; }
-    .grid { display: grid; grid-template-columns: minmax(280px, 0.85fr) minmax(360px, 1.15fr); gap: 18px; align-items: start; }
-    section, form { border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas 82%); border-radius: 8px; padding: 16px; display: grid; gap: 14px; }
-    label { display: grid; gap: 7px; font-size: 13px; font-weight: 650; }
-    input, textarea { width: 100%; box-sizing: border-box; border: 1px solid color-mix(in srgb, CanvasText 24%, Canvas 76%); border-radius: 6px; padding: 10px 11px; font: inherit; background: Canvas; color: CanvasText; }
-    textarea { min-height: 220px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.45; }
-    button, a.button { border: 1px solid color-mix(in srgb, CanvasText 22%, Canvas 78%); border-radius: 6px; padding: 10px 12px; font: inherit; font-weight: 650; background: CanvasText; color: Canvas; text-decoration: none; cursor: pointer; }
-    button.secondary, a.secondary { background: Canvas; color: CanvasText; }
-    button:disabled { opacity: .55; cursor: not-allowed; }
-    .actions { display: flex; flex-wrap: wrap; gap: 10px; }
-    .hidden { display: none; }
-    .status { min-height: 22px; font-size: 13px; }
-    .records { display: grid; gap: 10px; }
-    .record { border: 1px solid color-mix(in srgb, CanvasText 14%, Canvas 86%); border-radius: 8px; padding: 12px; display: grid; gap: 8px; }
+    :root {
+      color-scheme: light dark;
+      --bg: #FCF9F6;
+      --bg-elevated: #ffffff;
+      --bg-soft: #F5EFE8;
+      --text: #1c1917;
+      --text-muted: #78716c;
+      --border: rgba(28, 25, 23, 0.08);
+      --border-strong: rgba(28, 25, 23, 0.14);
+      --accent: #E56A4A;
+      --accent-hover: #d45738;
+      --accent-soft: #E56A4A1a;
+      --accent-2: #FF6B35;
+      --ok: #22c55e;
+      --ok-soft: #22c55e1a;
+      --warn: #f59e0b;
+      --warn-soft: #f59e0b1a;
+      --danger: #ef4444;
+      --danger-soft: #ef44441a;
+      --info: #3b82f6;
+      --info-soft: #3b82f61a;
+      --shadow: 0 1px 2px rgba(28,25,23,.04), 0 8px 24px rgba(28,25,23,.06);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #141210;
+        --bg-elevated: #1c1917;
+        --bg-soft: #292524;
+        --text: #fafaf9;
+        --text-muted: #a8a29e;
+        --border: rgba(250, 250, 249, 0.08);
+        --border-strong: rgba(250, 250, 249, 0.14);
+        --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh;
+      font-family: var(--font);
+      background:
+        radial-gradient(1200px 500px at 10% -10%, #E56A4A22, transparent 55%),
+        radial-gradient(900px 400px at 100% 0%, #3b82f61a, transparent 50%),
+        var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+    main { width: min(1180px, calc(100vw - 32px)); margin: 0 auto; padding: 28px 0 48px; display: grid; gap: 20px; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      padding: 14px 18px; border: 1px solid var(--border); border-radius: 999px;
+      background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+      backdrop-filter: blur(12px); box-shadow: var(--shadow);
+      position: sticky; top: 12px; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-mark {
+      width: 38px; height: 38px; border-radius: 12px; flex: none;
+      display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 15px;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+      box-shadow: 0 6px 16px #E56A4A44;
+    }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--text-muted); line-height: 1.3; }
+    .top-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    h2, h3, p { margin: 0; }
+    h2 { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+    h3 { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; word-break: break-all; }
+    .muted, p.muted { color: var(--text-muted); line-height: 1.5; font-size: 13px; }
+    .stats {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
+    }
+    .stat {
+      background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; box-shadow: var(--shadow); display: grid; gap: 4px;
+    }
+    .stat-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
+    .stat-value { font-size: 22px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+    .stat-value.accent { color: var(--accent); }
+    .grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.8fr); gap: 16px; align-items: start; }
+    .stack { display: grid; gap: 16px; }
+    .card {
+      background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; display: grid; gap: 14px; box-shadow: var(--shadow);
+    }
+    .card-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .card-head .sub { margin-top: 4px; }
+    label { display: grid; gap: 7px; font-size: 12px; font-weight: 650; color: var(--text); }
+    input, textarea, select {
+      width: 100%; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+      padding: 11px 12px; font: inherit; font-size: 13px; background: var(--bg); color: var(--text);
+      outline: none; transition: border-color .15s, box-shadow .15s;
+    }
+    input:focus, textarea:focus, select:focus {
+      border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    textarea {
+      min-height: 140px; resize: vertical; font-family: var(--mono); font-size: 12px; line-height: 1.5;
+      background: var(--bg-soft);
+    }
+    button, a.button, .file-btn {
+      appearance: none; border: 1px solid transparent; border-radius: 999px;
+      padding: 10px 14px; font: inherit; font-size: 13px; font-weight: 650;
+      background: var(--accent); color: #fff; text-decoration: none; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: transform .12s ease, background .12s ease, border-color .12s ease, opacity .12s;
+      white-space: nowrap;
+    }
+    button:hover, a.button:hover, .file-btn:hover { background: var(--accent-hover); }
+    button:active, a.button:active { transform: translateY(1px); }
+    button.secondary, a.secondary, .file-btn {
+      background: var(--bg); color: var(--text); border-color: var(--border-strong);
+    }
+    button.secondary:hover, a.secondary:hover, .file-btn:hover {
+      background: var(--bg-soft); border-color: color-mix(in srgb, var(--accent) 35%, var(--border-strong));
+    }
+    button.ghost { background: transparent; color: var(--text-muted); border-color: transparent; padding-inline: 10px; }
+    button.ghost:hover { background: var(--bg-soft); color: var(--text); }
+    button.danger { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+    button.danger:hover { background: color-mix(in srgb, var(--danger) 22%, transparent); }
+    button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .hidden { display: none !important; }
+    .status {
+      min-height: 20px; font-size: 13px; color: var(--text-muted);
+      padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg-soft);
+      border: 1px dashed var(--border-strong);
+    }
+    .status.ok { color: #15803d; background: var(--ok-soft); border-style: solid; border-color: transparent; }
+    .status.err { color: #b91c1c; background: var(--danger-soft); border-style: solid; border-color: transparent; }
+    .records { display: grid; gap: 12px; }
+    .record {
+      border: 1px solid var(--border); border-radius: var(--radius); padding: 14px;
+      display: grid; gap: 12px; background: linear-gradient(180deg, var(--bg-elevated), var(--bg));
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .record:hover { border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); box-shadow: var(--shadow); }
+    .record.active-cli { border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); box-shadow: 0 0 0 3px var(--ok-soft); }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .tag { border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas 82%); border-radius: 6px; padding: 3px 7px; font-size: 12px; color: color-mix(in srgb, CanvasText 76%, Canvas 24%); }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
-    .quota { display: grid; gap: 8px; }
+    .identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .avatar {
+      width: 40px; height: 40px; border-radius: 12px; flex: none;
+      display: grid; place-items: center; font-weight: 800; font-size: 13px; color: var(--accent);
+      background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+    .identity-meta { min-width: 0; display: grid; gap: 3px; }
+    .identity-meta .sub { font-size: 12px; color: var(--text-muted); }
+    .tag {
+      display: inline-flex; align-items: center; gap: 4px;
+      border-radius: 999px; padding: 4px 9px; font-size: 11px; font-weight: 650;
+      background: var(--bg-soft); color: var(--text-muted); border: 1px solid var(--border);
+    }
+    .tag.ok { background: var(--ok-soft); color: #15803d; border-color: transparent; }
+    .tag.info { background: var(--info-soft); color: #1d4ed8; border-color: transparent; }
+    .tag.warn { background: var(--warn-soft); color: #b45309; border-color: transparent; }
+    .tag.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    code { font-family: var(--mono); font-size: 12px; }
+    .quota { display: grid; gap: 6px; }
     .quota-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .quota-pct { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; line-height: 1; letter-spacing: 0; }
-    .quota-meta { font-size: 12px; color: color-mix(in srgb, CanvasText 68%, Canvas 32%); font-variant-numeric: tabular-nums; }
+    .quota-pct { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 18px; letter-spacing: -0.03em; }
+    .quota-meta { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
     .progress-track {
-      width: 100%; height: 10px; border-radius: 6px; overflow: hidden;
-      border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas 82%);
-      background: color-mix(in srgb, CanvasText 8%, Canvas 92%);
+      width: 100%; height: 8px; border-radius: 999px; overflow: hidden;
+      background: var(--bg-soft); border: 1px solid var(--border);
     }
     .progress-fill {
-      height: 100%; width: 0%; border-radius: 5px;
-      background: CanvasText; min-width: 0;
+      height: 100%; width: 0%; border-radius: 999px; min-width: 0;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width .25s ease;
     }
-    .progress-fill.mid { background: color-mix(in srgb, CanvasText 72%, Canvas 28%); }
-    .progress-fill.high { background: color-mix(in srgb, CanvasText 88%, #c44 12%); }
-    .progress-fill.critical { background: color-mix(in srgb, CanvasText 40%, #c44 60%); }
-    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+    .progress-fill.mid { background: linear-gradient(90deg, #f59e0b, #f97316); }
+    .progress-fill.high { background: linear-gradient(90deg, #f97316, #ef4444); }
+    .progress-fill.critical { background: linear-gradient(90deg, #ef4444, #b91c1c); }
+    .quota-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .empty {
+      border: 1px dashed var(--border-strong); border-radius: var(--radius); padding: 28px 18px;
+      text-align: center; color: var(--text-muted); display: grid; gap: 8px; justify-items: center;
+      background: var(--bg-soft);
+    }
+    .empty strong { color: var(--text); }
+    .hint { font-size: 12px; color: var(--text-muted); line-height: 1.45; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    details.advanced summary {
+      cursor: pointer; font-size: 12px; font-weight: 650; color: var(--text-muted); list-style: none;
+    }
+    details.advanced summary::-webkit-details-marker { display: none; }
+    details.advanced[open] summary { margin-bottom: 10px; color: var(--text); }
+    @media (max-width: 900px) {
+      .grid, .stats, .quota-grid { grid-template-columns: 1fr; }
+      .topbar { border-radius: var(--radius); }
+    }
   </style>
 </head>
 <body>
   <main>
-    <header>
-      <div>
-        <h1>Grok Build admin</h1>
-        <p>One proxy API key for all clients. OAuth only adds upstream Grok accounts.</p>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">G</div>
+        <div>
+          <h1>Grok Build admin</h1>
+          <p>Multi-account pool · quota · CLI switch</p>
+        </div>
       </div>
-      <div class="actions">
-        <button id="export-json" type="button" class="secondary">Export JSON</button>
-        <button id="import-cli" type="button" class="secondary">Import grok login</button>
-        <button id="refresh" type="button" class="secondary">Refresh accounts</button>
+      <div class="top-actions actions">
+        <button id="export-json" type="button" class="secondary">Export</button>
+        <button id="import-cli" type="button" class="secondary">Import CLI</button>
+        <button id="refresh" type="button" class="secondary">Refresh</button>
       </div>
     </header>
-    <section>
-      <h2>Proxy</h2>
-      <p class="muted">Clients call this gateway with a single proxy API key (not your xAI token).</p>
-      <label>Proxy API key
-        <input id="api-key" name="apiKey" type="password" autocomplete="off" placeholder="local-client-key">
-      </label>
-      <div class="actions">
-        <button id="show-key" type="button" class="secondary">Show / hide</button>
-        <button id="copy-key" type="button" class="secondary">Copy key</button>
-        <button id="copy-proxy" type="button" class="secondary">Copy client config</button>
-      </div>
-      <div id="proxy-meta" class="muted">Loading proxy settings...</div>
-      <label>Client config
-        <textarea id="proxy-config" readonly></textarea>
-      </label>
+
+    <section class="stats" aria-label="Pool overview">
+      <div class="stat"><div class="stat-label">Accounts</div><div id="stat-accounts" class="stat-value accent">—</div></div>
+      <div class="stat"><div class="stat-label">Mode</div><div id="stat-mode" class="stat-value" style="font-size:16px">—</div></div>
+      <div class="stat"><div class="stat-label">CLI active</div><div id="stat-cli" class="stat-value" style="font-size:14px;word-break:break-all">—</div></div>
+      <div class="stat"><div class="stat-label">Source</div><div id="stat-source" class="stat-value" style="font-size:14px">—</div></div>
     </section>
+
     <div class="grid">
-      <section>
-        <h2>Accounts</h2>
-        <div id="pool-meta" class="muted">Enter the proxy API key to load accounts and quota.</div>
-        <div id="accounts" class="records"></div>
-        <div id="import-json-panel" class="hidden" style="display:grid;gap:14px">
-          <h2>Import JSON</h2>
-          <p class="muted">Paste an exported accounts file into the accounts pool.</p>
-          <label>Accounts JSON
-            <textarea id="import-json" placeholder='{"mode":"balanced","groups":[{"id":"default","accounts":[{"id":"...","access":"...","refresh":"..."}]}]}'></textarea>
-          </label>
-          <label>Import mode
-            <select id="import-mode" style="width:100%;box-sizing:border-box;border:1px solid color-mix(in srgb, CanvasText 24%, Canvas 76%);border-radius:6px;padding:10px 11px;font:inherit;background:Canvas;color:CanvasText;">
-              <option value="merge">Merge (update / add)</option>
-              <option value="replace">Replace all</option>
-            </select>
-          </label>
-          <div class="actions">
-            <button id="import-json-btn" type="button">Import JSON</button>
-            <label class="secondary" style="display:inline-flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid color-mix(in srgb, CanvasText 22%, Canvas 78%);border-radius:6px;font-weight:650;cursor:pointer;">
-              Load file
-              <input id="import-file" type="file" accept="application/json,.json" class="hidden">
+      <div class="stack">
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Accounts</h2>
+              <p id="pool-meta" class="muted sub">Enter the proxy API key to load accounts and quota.</p>
+            </div>
+            <span class="tag accent">pool</span>
+          </div>
+          <div id="accounts" class="records"></div>
+          <div id="import-json-panel" class="hidden" style="display:grid;gap:14px;padding-top:4px;border-top:1px solid var(--border)">
+            <div>
+              <h2>Import JSON</h2>
+              <p class="muted sub">Paste an exported accounts file into the accounts pool.</p>
+            </div>
+            <label>Accounts JSON
+              <textarea id="import-json" placeholder='{"mode":"balanced","groups":[{"id":"default","accounts":[{"id":"...","access":"...","refresh":"..."}]}]}'></textarea>
             </label>
+            <label>Import mode
+              <select id="import-mode">
+                <option value="merge">Merge (update / add)</option>
+                <option value="replace">Replace all</option>
+              </select>
+            </label>
+            <div class="actions">
+              <button id="import-json-btn" type="button">Import JSON</button>
+              <label class="file-btn">
+                Load file
+                <input id="import-file" type="file" accept="application/json,.json" class="hidden">
+              </label>
+            </div>
           </div>
-        </div>
-      </section>
-      <section>
-        <h2>Add account</h2>
-        <form id="login-form">
-          <label>Account group
-            <input id="group" name="group" autocomplete="off" placeholder="default" value="default">
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Add account</h2>
+              <p class="muted sub">OAuth opens auth.x.ai — email is fetched and auto-saved.</p>
+            </div>
+          </div>
+          <form id="login-form" class="stack" style="gap:12px">
+            <label>Account group
+              <input id="group" name="group" autocomplete="off" placeholder="default" value="default">
+            </label>
+            <div class="actions">
+              <button id="oauth" type="button">Login with xAI</button>
+              <button id="start" type="submit" class="secondary">Create + open login</button>
+            </div>
+            <div class="actions">
+              <button id="private" type="button" class="secondary" disabled>Open private login</button>
+              <a id="normal" class="button secondary hidden" target="_blank" rel="noreferrer">Open login URL</a>
+            </div>
+            <div id="status" class="status">Ready to add a Grok account.</div>
+          </form>
+          <div id="result" class="hidden" style="display:grid;gap:12px">
+            <label>Account JSON
+              <textarea id="account-json" readonly></textarea>
+            </label>
+            <div class="actions">
+              <button id="save" type="button">Save to account file</button>
+              <button id="copy" type="button" class="secondary">Copy JSON</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Proxy</h2>
+              <p class="muted sub">One client API key protects the gateway — not your xAI token.</p>
+            </div>
+            <span class="tag info">local</span>
+          </div>
+          <label>Proxy API key
+            <input id="api-key" name="apiKey" type="password" autocomplete="off" placeholder="local-client-key">
           </label>
           <div class="actions">
-            <button id="oauth" type="button">Login with xAI</button>
-            <button id="start" type="submit" class="secondary">Create + open login</button>
-            <button id="private" type="button" class="secondary" disabled>Open private login</button>
-            <a id="normal" class="button secondary hidden" target="_blank" rel="noreferrer">Open login URL</a>
+            <button id="show-key" type="button" class="secondary">Show / hide</button>
+            <button id="copy-key" type="button" class="secondary">Copy key</button>
+            <button id="copy-proxy" type="button" class="secondary">Copy client config</button>
           </div>
-          <p class="muted">Creates an OAuth session and opens auth.x.ai. Finish authorization — account email is fetched and auto-saved to the pool.</p>
-          <div id="status" class="status"></div>
-        </form>
-        <div id="result" class="hidden">
-          <label>Account JSON
-            <textarea id="account-json" readonly></textarea>
-          </label>
-          <div class="actions">
-            <button id="save" type="button">Save to account file</button>
-            <button id="copy" type="button" class="secondary">Copy JSON</button>
-          </div>
-        </div>
-      </section>
+          <div id="proxy-meta" class="muted">Loading proxy settings...</div>
+          <details class="advanced">
+            <summary>Client config JSON</summary>
+            <label class="hidden" aria-hidden="true">Client config</label>
+            <textarea id="proxy-config" readonly></textarea>
+          </details>
+        </section>
+      </div>
     </div>
   </main>
   <script>
@@ -317,11 +510,27 @@ function loginPage() {
     const copyKeyButton = document.querySelector('#copy-key');
     const copyProxyButton = document.querySelector('#copy-proxy');
     const groupInput = document.querySelector('#group');
+    const statAccounts = document.querySelector('#stat-accounts');
+    const statMode = document.querySelector('#stat-mode');
+    const statCli = document.querySelector('#stat-cli');
+    const statSource = document.querySelector('#stat-source');
     let sessionId;
     let timer;
     let latestAccount;
     let canLogout = false;
     let canUseCli = false;
+
+    const setStatus = (message, tone) => {
+      status.textContent = message;
+      status.classList.remove('ok', 'err');
+      if (tone) status.classList.add(tone);
+    };
+
+    const initials = (value) => {
+      const text = String(value || '?');
+      if (text.includes('@')) return text[0].toUpperCase();
+      return text.slice(0, 2).toUpperCase();
+    };
 
     const proxyBaseUrl = () => new URL('/v1', window.location.origin).toString().replace(/\\/+$/, '');
 
@@ -355,35 +564,41 @@ function loginPage() {
 
     const renderAccounts = (payload) => {
       const sourceLabel = payload.source === 'grok-cli'
-        ? 'Grok CLI login (~/.grok/auth.json)'
+        ? 'Grok CLI'
         : payload.source === 'accounts-file'
           ? 'accounts file'
           : payload.source || 'none';
+      const activeCli = (payload.accounts || []).find((account) => account.cliActive);
       const metaParts = [
-        'Source: ' + sourceLabel,
+        sourceLabel,
         payload.sourcePath || null,
-        'mode: ' + payload.mode,
-        payload.cliAuthPath ? 'CLI auth: ' + payload.cliAuthPath : null,
+        payload.cliAuthPath ? 'CLI: ' + payload.cliAuthPath : null,
       ].filter(Boolean);
       poolMeta.textContent = metaParts.join(' · ');
+      if (statAccounts) statAccounts.textContent = String(payload.accounts?.length || 0);
+      if (statMode) statMode.textContent = payload.mode || '—';
+      if (statCli) statCli.textContent = activeCli?.id || 'none';
+      if (statSource) statSource.textContent = sourceLabel;
       canLogout = !!payload.canLogout;
       canUseCli = !!payload.canUseCli;
       importCliButton.disabled = !payload.canImportCli;
       exportJsonButton.disabled = !payload.canExportJson;
       if (payload.canImportJson) {
         importJsonPanel.classList.remove('hidden');
-        importJsonPanel.style.display = 'grid';
         importJsonButton.disabled = false;
         importFileInput.disabled = false;
       } else {
         importJsonPanel.classList.add('hidden');
-        importJsonPanel.style.display = 'none';
         importJsonButton.disabled = true;
         importFileInput.disabled = true;
       }
       accounts.innerHTML = '';
       if (!payload.accounts?.length) {
-        accounts.innerHTML = '<div class="record muted">No accounts yet. Click <strong>OAuth</strong>, import <code>grok login</code>, or create a browser login session.</div>';
+        accounts.innerHTML =
+          '<div class="empty">' +
+            '<strong>No accounts yet</strong>' +
+            '<span>Use <strong>Login with xAI</strong> on the right, or import <code>grok login</code>.</span>' +
+          '</div>';
         return;
       }
       const quotaTone = (percent) => {
@@ -402,18 +617,18 @@ function loginPage() {
         const percent = Math.max(0, Math.min(100, Number(bar.percentUsed) || 0));
         const barWidth = Math.max(percent < 1 && percent > 0 ? 1 : 0, Math.min(100, percent));
         const tone = quotaTone(percent);
-        const label = bar.label || (bar.period === 'weekly' ? 'Weekly SuperGrok Limit' : 'Monthly credits');
+        const label = bar.label || (bar.period === 'weekly' ? 'Weekly SuperGrok' : 'Monthly credits');
         const detail = bar.period === 'weekly'
           ? (bar.productUsage || []).map((p) => p.product + ' ' + p.usagePercent + '%').join(' · ') ||
-            percent + '% of weekly SuperGrok pool'
+            percent + '% weekly'
           : (bar.used != null && bar.limit != null
               ? bar.used.toLocaleString() + ' / ' + bar.limit.toLocaleString() +
-                ' credits · ' + (bar.remaining != null ? bar.remaining.toLocaleString() + ' left' : '')
+                (bar.remaining != null ? ' · ' + bar.remaining.toLocaleString() + ' left' : '')
               : percent + '% used');
         return (
           '<div class="quota" role="group" aria-label="' + escapeHtml(label) + '">' +
             '<div class="quota-head">' +
-              '<span class="quota-pct">' + percent + '% <span class="quota-meta" style="font-weight:650;font-size:12px">used</span></span>' +
+              '<span class="quota-pct">' + percent + '%</span>' +
               '<span class="quota-meta">' + escapeHtml(label) + '</span>' +
             '</div>' +
             '<div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '" aria-label="' + escapeHtml(label) + ' ' + percent + ' percent used">' +
@@ -433,7 +648,7 @@ function loginPage() {
           return '<div class="quota-meta">quota unavailable: ' + escapeHtml(account.quotaError) + '</div>';
         }
         return (
-          '<div style="display:grid;gap:12px">' +
+          '<div class="quota-grid">' +
             quotaBar(account.quota.weekly, account.quota.weeklyError ? 'weekly: ' + account.quota.weeklyError : '') +
             quotaBar(account.quota.monthly, account.quota.monthlyError ? 'monthly: ' + account.quota.monthlyError : '') +
           '</div>'
@@ -442,12 +657,10 @@ function loginPage() {
 
       for (const account of payload.accounts) {
         const record = document.createElement('div');
-        record.className = 'record';
+        record.className = 'record' + (account.cliActive ? ' active-cli' : '');
         const expires = account.expires ? new Date(account.expires).toLocaleString() : 'no expiry';
         const canActivate = canUseCli && !account.disabled && (account.hasAccess || account.hasRefresh);
-        const cliBadge = account.cliActive
-          ? '<span class="tag">CLI active</span>'
-          : '';
+        const cliBadge = account.cliActive ? '<span class="tag ok">CLI active</span>' : '';
         const useCliButton = canActivate
           ? (account.cliActive
               ? '<button type="button" class="secondary use-cli" disabled data-id="' + escapeHtml(account.id) + '" data-group="' + escapeHtml(account.group) + '">CLI active</button>'
@@ -456,19 +669,33 @@ function loginPage() {
         const detailButton =
           '<button type="button" class="secondary view-quota" data-id="' + escapeHtml(account.id) + '">Hide quota</button>';
         record.innerHTML =
-          '<div class="row"><h3>' + escapeHtml(account.id) + '</h3><div class="actions">' + cliBadge + '<span class="tag">' + escapeHtml(account.group) + '</span></div></div>' +
-          '<div class="row muted"><span>priority ' + account.priority + '</span><span>' + expires + '</span></div>' +
+          '<div class="row">' +
+            '<div class="identity">' +
+              '<div class="avatar" aria-hidden="true">' + escapeHtml(initials(account.id)) + '</div>' +
+              '<div class="identity-meta">' +
+                '<h3>' + escapeHtml(account.id) + '</h3>' +
+                '<div class="sub">priority ' + account.priority + ' · expires ' + escapeHtml(expires) + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="pill-row">' + cliBadge + '<span class="tag">' + escapeHtml(account.group) + '</span></div>' +
+          '</div>' +
           '<div class="account-quota" data-collapsed="0" style="display:grid">' + quotaBlock(account) + '</div>' +
-          '<div class="row"><span class="tag">' + (account.hasAccess ? 'access' : 'no access') + '</span><span class="tag">' + (account.hasRefresh ? 'refresh' : 'no refresh') + '</span>' +
-          detailButton +
-          useCliButton +
-          (canLogout ? '<button type="button" class="secondary logout" data-id="' + escapeHtml(account.id) + '" data-group="' + escapeHtml(account.group) + '">Log out</button>' : '') +
+          '<div class="row">' +
+            '<div class="pill-row">' +
+              '<span class="tag ' + (account.hasAccess ? 'ok' : 'warn') + '">' + (account.hasAccess ? 'access' : 'no access') + '</span>' +
+              '<span class="tag ' + (account.hasRefresh ? 'info' : 'warn') + '">' + (account.hasRefresh ? 'refresh' : 'no refresh') + '</span>' +
+            '</div>' +
+            '<div class="actions">' +
+              detailButton +
+              useCliButton +
+              (canLogout ? '<button type="button" class="danger logout" data-id="' + escapeHtml(account.id) + '" data-group="' + escapeHtml(account.group) + '">Log out</button>' : '') +
+            '</div>' +
           '</div>';
         accounts.appendChild(record);
       }
       for (const button of accounts.querySelectorAll('button.logout')) {
         button.addEventListener('click', async () => {
-          status.textContent = 'Logging out account...';
+          setStatus('Logging out account...', null);
           const response = await fetch('/auth/grok-build/accounts', {
             method: 'DELETE',
             headers: headers(),
@@ -476,17 +703,17 @@ function loginPage() {
           });
           const body = await response.json();
           if (!response.ok) {
-            status.textContent = body.error?.message || 'Could not log out account.';
+            setStatus(body.error?.message || 'Could not log out account.', 'err');
             return;
           }
-          status.textContent = 'Account logged out.';
+          setStatus('Account logged out.', 'ok');
           renderAccounts(body);
         });
       }
       for (const button of accounts.querySelectorAll('button.use-cli')) {
         button.addEventListener('click', async () => {
           if (button.disabled) return;
-          status.textContent = 'Activating account for Grok CLI...';
+          setStatus('Activating account for Grok CLI...', null);
           button.disabled = true;
           const response = await fetch('/auth/grok-build/accounts/use-cli', {
             method: 'POST',
@@ -496,11 +723,11 @@ function loginPage() {
           const body = await response.json();
           if (!response.ok) {
             button.disabled = false;
-            status.textContent = body.error?.message || 'Could not activate account for CLI.';
+            setStatus(body.error?.message || 'Could not activate account for CLI.', 'err');
             return;
           }
           const email = body.activated?.email || button.dataset.id;
-          status.textContent = 'CLI login set to ' + email + '. Official grok CLI will use this account.';
+          setStatus('CLI login set to ' + email + '. Official grok CLI will use this account.', 'ok');
           renderAccounts(body);
         });
       }
@@ -534,7 +761,7 @@ function loginPage() {
       const response = await fetch('/auth/grok-build/sessions/' + sessionId, { headers: headers() });
       const payload = await response.json();
       if (payload.status === 'pending') {
-        status.textContent = 'Waiting for OAuth callback...';
+        setStatus('Waiting for OAuth callback...', null);
         return;
       }
       clearInterval(timer);
@@ -543,12 +770,12 @@ function loginPage() {
         accountJson.value = JSON.stringify(payload.account, null, 2);
         result.classList.remove('hidden');
         if (payload.savedToPool) {
-          status.textContent = 'OAuth complete. Account auto-saved to pool.';
+          setStatus('OAuth complete. Account auto-saved to pool.', 'ok');
           await loadAccounts();
           return;
         }
         if (payload.saveError) {
-          status.textContent = 'OAuth complete, but auto-save failed: ' + payload.saveError + ' — use Save to account file.';
+          setStatus('OAuth complete, but auto-save failed: ' + payload.saveError + ' — use Save to account file.', 'err');
           return;
         }
         // Fallback: try client-side save when server could not (writable pool available).
@@ -560,18 +787,18 @@ function loginPage() {
           });
           const saveBody = await saveResponse.json();
           if (saveResponse.ok) {
-            status.textContent = 'OAuth complete. Account auto-saved to pool.';
+            setStatus('OAuth complete. Account auto-saved to pool.', 'ok');
             renderAccounts(saveBody);
             return;
           }
-          status.textContent = 'OAuth complete. Credential received — click Save to account file. (' +
-            (saveBody.error?.message || 'auto-save unavailable') + ')';
+          setStatus('OAuth complete. Credential received — click Save to account file. (' +
+            (saveBody.error?.message || 'auto-save unavailable') + ')', 'err');
         } catch {
-          status.textContent = 'OAuth complete. Credential received — click Save to account file.';
+          setStatus('OAuth complete. Credential received — click Save to account file.', null);
         }
         return;
       }
-      status.textContent = payload.error || 'Login failed.';
+      setStatus(payload.error || 'Login failed.', 'err');
     };
 
     const openLoginUrl = (url) => {
@@ -591,7 +818,7 @@ function loginPage() {
       result.classList.add('hidden');
       latestAccount = undefined;
       oauthButton.disabled = true;
-      status.textContent = 'Creating OAuth session...';
+      setStatus('Creating OAuth session...', null);
       const response = await fetch('/auth/grok-build/sessions', {
         method: 'POST',
         headers: headers(),
@@ -600,7 +827,7 @@ function loginPage() {
       const payload = await response.json();
       oauthButton.disabled = false;
       if (!response.ok) {
-        status.textContent = payload.error?.message || 'Could not create OAuth session.';
+        setStatus(payload.error?.message || 'Could not create OAuth session.', 'err');
         return;
       }
       sessionId = payload.id;
@@ -610,16 +837,16 @@ function loginPage() {
       timer = setInterval(poll, 1500);
 
       if (openMode === 'manual') {
-        status.textContent = 'OAuth session ready. Click Open login URL (or private login), then finish xAI authorization.';
+        setStatus('OAuth session ready. Click Open login URL (or private login), then finish xAI authorization.', null);
         return;
       }
 
       const how = openLoginUrl(payload.url);
       if (how === 'tab') {
-        status.textContent = 'Login page opened. Finish xAI authorization, then return here.';
+        setStatus('Login page opened. Finish xAI authorization, then return here.', 'ok');
         return;
       }
-      status.textContent = 'Popup blocked — click the Open login URL button below to continue.';
+      setStatus('Popup blocked — click the Open login URL button below to continue.', 'err');
       // Focus the visible fallback link for one-click open.
       try { normalLink.focus(); } catch {}
     };
@@ -635,7 +862,7 @@ function loginPage() {
 
     privateButton.addEventListener('click', async () => {
       if (!sessionId) return;
-      status.textContent = 'Opening private browser window...';
+      setStatus('Opening private browser window...', null);
       await fetch('/auth/grok-build/sessions/' + sessionId + '/open-private', {
         method: 'POST',
         headers: headers()
@@ -644,7 +871,7 @@ function loginPage() {
     });
 
     importCliButton.addEventListener('click', async () => {
-      status.textContent = 'Importing credentials from grok login...';
+      setStatus('Importing credentials from grok login...', null);
       const response = await fetch('/auth/grok-build/import-cli', {
         method: 'POST',
         headers: headers(),
@@ -652,21 +879,21 @@ function loginPage() {
       });
       const payload = await response.json();
       if (!response.ok) {
-        status.textContent = payload.error?.message || 'Could not import grok login.';
+        setStatus(payload.error?.message || 'Could not import grok login.', 'err');
         return;
       }
-      status.textContent = 'Imported grok login credentials.';
+      setStatus('Imported grok login credentials.', 'ok');
       renderAccounts(payload);
     });
 
     exportJsonButton.addEventListener('click', async () => {
-      status.textContent = 'Exporting accounts JSON...';
+      setStatus('Exporting accounts JSON...', null);
       const response = await fetch('/auth/grok-build/accounts/export', { headers: headers() });
       const text = await response.text();
       if (!response.ok) {
         let message = 'Could not export accounts.';
         try { message = JSON.parse(text).error?.message || message; } catch {}
-        status.textContent = message;
+        setStatus(message, 'err');
         return;
       }
       const blob = new Blob([text], { type: 'application/json' });
@@ -677,14 +904,14 @@ function loginPage() {
       link.click();
       URL.revokeObjectURL(url);
       importJsonArea.value = text;
-      status.textContent = 'Exported accounts JSON (download started).';
+      setStatus('Exported accounts JSON (download started).', 'ok');
     });
 
     importFileInput.addEventListener('change', async () => {
       const file = importFileInput.files?.[0];
       if (!file) return;
       importJsonArea.value = await file.text();
-      status.textContent = 'Loaded ' + file.name + '. Click Import JSON to apply.';
+      setStatus('Loaded ' + file.name + '. Click Import JSON to apply.', null);
       importFileInput.value = '';
     });
 
@@ -693,10 +920,10 @@ function loginPage() {
       try {
         parsed = JSON.parse(importJsonArea.value);
       } catch {
-        status.textContent = 'Import JSON is not valid JSON.';
+        setStatus('Import JSON is not valid JSON.', 'err');
         return;
       }
-      status.textContent = 'Importing accounts JSON...';
+      setStatus('Importing accounts JSON...', null);
       const response = await fetch('/auth/grok-build/accounts/import', {
         method: 'POST',
         headers: headers(),
@@ -707,21 +934,21 @@ function loginPage() {
       });
       const payload = await response.json();
       if (!response.ok) {
-        status.textContent = payload.error?.message || 'Could not import accounts JSON.';
+        setStatus(payload.error?.message || 'Could not import accounts JSON.', 'err');
         return;
       }
-      status.textContent = 'Imported accounts JSON (' + importModeSelect.value + ').';
+      setStatus('Imported accounts JSON (' + importModeSelect.value + ').', 'ok');
       renderAccounts(payload);
     });
 
     copyButton.addEventListener('click', async () => {
       await navigator.clipboard.writeText(accountJson.value);
-      status.textContent = 'Copied account JSON.';
+      setStatus('Copied account JSON.', 'ok');
     });
 
     saveButton.addEventListener('click', async () => {
       if (!latestAccount) return;
-      status.textContent = 'Saving account...';
+      setStatus('Saving account...', null);
       const response = await fetch('/auth/grok-build/accounts', {
         method: 'POST',
         headers: headers(),
@@ -729,10 +956,10 @@ function loginPage() {
       });
       const payload = await response.json();
       if (!response.ok) {
-        status.textContent = payload.error?.message || 'Could not save account.';
+        setStatus(payload.error?.message || 'Could not save account.', 'err');
         return;
       }
-      status.textContent = 'Account saved.';
+      setStatus('Account saved.', 'ok');
       renderAccounts(payload);
     });
 
@@ -743,17 +970,17 @@ function loginPage() {
     copyKeyButton.addEventListener('click', async () => {
       const value = apiKeyInput.value.trim();
       if (!value) {
-        status.textContent = 'Enter the proxy API key first.';
+        setStatus('Enter the proxy API key first.', 'err');
         return;
       }
       await navigator.clipboard.writeText(value);
-      status.textContent = 'Proxy API key copied.';
+      setStatus('Proxy API key copied.', 'ok');
     });
 
     copyProxyButton.addEventListener('click', async () => {
       renderProxyConfig();
       await navigator.clipboard.writeText(proxyConfig.value);
-      status.textContent = 'Client proxy config copied.';
+      setStatus('Client proxy config copied.', 'ok');
     });
 
     refreshButton.addEventListener('click', loadAccounts);

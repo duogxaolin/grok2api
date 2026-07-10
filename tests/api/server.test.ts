@@ -652,7 +652,7 @@ describe('Anthropic API handler', () => {
     expect(loginHtml).toContain('Proxy API key');
     expect(loginHtml).toContain('progress-track');
     expect(loginHtml).toContain('quota-pct');
-    expect(loginHtml).toContain('Export JSON');
+    expect(loginHtml).toContain('>Export</button>');
     expect(loginHtml).toContain('import-json-panel');
     expect(loginHtml).toContain('Import JSON');
 
