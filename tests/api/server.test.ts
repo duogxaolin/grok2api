@@ -143,7 +143,75 @@ describe('Anthropic API handler', () => {
       apiKeyRequired: true,
       usingDefaultKey: true,
       defaultApiKey: DEFAULT_PROXY_KEY,
+      deployMode: 'local',
+      adminPasswordRequired: false,
+      adminUnlocked: true,
     });
+  });
+
+  it('optionally locks admin management behind GROK_BUILD_ADMIN_PASSWORD', async () => {
+    const env = {
+      GROK_BUILD_API_KEY: 'local-key',
+      GROK_BUILD_ADMIN_PASSWORD: 'admin-pass',
+      GROK_BUILD_ADMIN_SESSION_SECRET: 'test-secret',
+      GROK_BUILD_DEPLOY_MODE: 'vps',
+      GROK_BUILD_DISABLE_CLI_AUTH: '1',
+    };
+
+    const locked = await handleAnthropicApiRequest(
+      new Request('http://local/auth/grok-build/accounts', {
+        headers: { 'x-api-key': 'local-key' },
+      }),
+      { env },
+    );
+    expect(locked.status).toBe(401);
+    await expect(locked.json()).resolves.toMatchObject({
+      error: { message: expect.stringContaining('Admin unlock required') },
+    });
+
+    const badUnlock = await handleAnthropicApiRequest(
+      new Request('http://local/auth/grok-build/unlock', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ password: 'wrong' }),
+      }),
+      { env },
+    );
+    expect(badUnlock.status).toBe(401);
+
+    const unlock = await handleAnthropicApiRequest(
+      new Request('http://local/auth/grok-build/unlock', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ password: 'admin-pass' }),
+      }),
+      { env },
+    );
+    expect(unlock.status).toBe(200);
+    const setCookie = unlock.headers.get('set-cookie') || '';
+    expect(setCookie).toContain('grok_admin_session=');
+    await expect(unlock.json()).resolves.toMatchObject({
+      deployMode: 'vps',
+      adminPasswordRequired: true,
+      adminUnlocked: true,
+    });
+
+    const accounts = await handleAnthropicApiRequest(
+      new Request('http://local/auth/grok-build/accounts', {
+        headers: { 'x-api-key': 'local-key', cookie: setCookie.split(';')[0] },
+      }),
+      { env },
+    );
+    expect(accounts.status).toBe(200);
+
+    // /v1 stays usable with only the proxy API key even when admin is locked.
+    const models = await handleAnthropicApiRequest(
+      new Request('http://local/v1/models', {
+        headers: { 'x-api-key': 'local-key' },
+      }),
+      { env },
+    );
+    expect(models.status).toBe(200);
   });
 
   it('allows bearer client auth when x-api-key is present but does not match', async () => {

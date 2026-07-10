@@ -26,6 +26,17 @@ import {
   shouldRetryWithAnotherAccount,
 } from './accounts.js';
 import {
+  adminPasswordRequired,
+  adminSessionCookieHeader,
+  adminUnlockError,
+  clearAdminSessionCookieHeader,
+  createAdminSessionToken,
+  deploySecuritySummary,
+  passwordsMatch,
+  resolveAdminPassword,
+  resolveApiHost,
+} from './adminSecurity.js';
+import {
   type AnthropicApiEnvironment,
   AnthropicApiError,
   anthropicErrorResponse,
@@ -239,8 +250,29 @@ function loginPage() {
     h3 { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; word-break: break-all; }
     .muted, p.muted { color: var(--text-muted); line-height: 1.5; font-size: 13px; }
     .stats {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px;
     }
+    .gate {
+      position: fixed; inset: 0; z-index: 50; display: none; place-items: center;
+      padding: 24px; background: color-mix(in srgb, var(--bg) 72%, transparent);
+      backdrop-filter: blur(10px);
+    }
+    .gate.open { display: grid; }
+    .gate-card {
+      width: min(420px, 100%); background: var(--bg-elevated); border: 1px solid var(--border);
+      border-radius: calc(var(--radius) + 4px); padding: 22px; box-shadow: var(--shadow);
+      display: grid; gap: 14px;
+    }
+    .gate-card h2 { font-size: 18px; }
+    .deploy-pill {
+      display: inline-flex; align-items: center; gap: 6px; border-radius: 999px;
+      padding: 5px 10px; font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .05em; border: 1px solid var(--border); background: var(--bg-soft);
+      color: var(--text-muted);
+    }
+    .deploy-pill.vps { background: var(--info-soft); color: #1d4ed8; border-color: transparent; }
+    .deploy-pill.local { background: var(--ok-soft); color: #15803d; border-color: transparent; }
+    .tip-list { margin: 0; padding-left: 18px; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
     .stat {
       background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius);
       padding: 14px 16px; box-shadow: var(--shadow); display: grid; gap: 4px;
@@ -364,6 +396,22 @@ function loginPage() {
   </style>
 </head>
 <body>
+  <div id="admin-gate" class="gate" aria-hidden="true">
+    <form id="unlock-form" class="gate-card">
+      <div>
+        <div class="deploy-pill" id="gate-mode-pill">local</div>
+        <h2 style="margin-top:10px">Unlock admin</h2>
+        <p class="muted sub">Optional password is enabled on this server. Leave unset for open local use.</p>
+      </div>
+      <label>Admin password
+        <input id="admin-password" name="password" type="password" autocomplete="current-password" placeholder="GROK_BUILD_ADMIN_PASSWORD">
+      </label>
+      <div class="actions">
+        <button id="unlock" type="submit">Unlock</button>
+      </div>
+      <div id="unlock-status" class="status">Password required for management actions.</div>
+    </form>
+  </div>
   <main>
     <header class="topbar">
       <div class="brand">
@@ -374,6 +422,8 @@ function loginPage() {
         </div>
       </div>
       <div class="top-actions actions">
+        <span id="deploy-pill" class="deploy-pill local">local</span>
+        <button id="lock-admin" type="button" class="secondary hidden">Lock</button>
         <button id="export-json" type="button" class="secondary">Export</button>
         <button id="import-cli" type="button" class="secondary">Import CLI</button>
         <button id="refresh" type="button" class="secondary">Refresh</button>
@@ -382,9 +432,10 @@ function loginPage() {
 
     <section class="stats" aria-label="Pool overview">
       <div class="stat"><div class="stat-label">Accounts</div><div id="stat-accounts" class="stat-value accent">—</div></div>
-      <div class="stat"><div class="stat-label">Mode</div><div id="stat-mode" class="stat-value" style="font-size:16px">—</div></div>
+      <div class="stat"><div class="stat-label">Rotation</div><div id="stat-mode" class="stat-value" style="font-size:16px">—</div></div>
       <div class="stat"><div class="stat-label">CLI active</div><div id="stat-cli" class="stat-value" style="font-size:14px;word-break:break-all">—</div></div>
       <div class="stat"><div class="stat-label">Source</div><div id="stat-source" class="stat-value" style="font-size:14px">—</div></div>
+      <div class="stat"><div class="stat-label">Deploy</div><div id="stat-deploy" class="stat-value" style="font-size:14px">—</div></div>
     </section>
 
     <div class="grid">
@@ -462,7 +513,7 @@ function loginPage() {
               <h2>Proxy</h2>
               <p class="muted sub">One client API key protects the gateway — not your xAI token.</p>
             </div>
-            <span class="tag info">local</span>
+            <span class="tag info">clients</span>
           </div>
           <label>Proxy API key
             <input id="api-key" name="apiKey" type="password" autocomplete="off" placeholder="local-client-key">
@@ -478,6 +529,23 @@ function loginPage() {
             <label class="hidden" aria-hidden="true">Client config</label>
             <textarea id="proxy-config" readonly></textarea>
           </details>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Deploy & security</h2>
+              <p class="muted sub">Local by default. VPS + optional password only when you opt in.</p>
+            </div>
+            <span id="security-tag" class="tag">open</span>
+          </div>
+          <div id="deploy-meta" class="muted">Loading deploy mode...</div>
+          <ul id="deploy-tips" class="tip-list"></ul>
+          <p class="hint">
+            Local: <code>GROK_BUILD_DEPLOY_MODE=local</code> (default).<br>
+            VPS: <code>GROK_BUILD_DEPLOY_MODE=vps</code> + public callback host.<br>
+            Optional lock: <code>GROK_BUILD_ADMIN_PASSWORD=...</code> (unset = no password).
+          </p>
         </section>
       </div>
     </div>
@@ -514,16 +582,80 @@ function loginPage() {
     const statMode = document.querySelector('#stat-mode');
     const statCli = document.querySelector('#stat-cli');
     const statSource = document.querySelector('#stat-source');
+    const statDeploy = document.querySelector('#stat-deploy');
+    const deployPill = document.querySelector('#deploy-pill');
+    const gateModePill = document.querySelector('#gate-mode-pill');
+    const adminGate = document.querySelector('#admin-gate');
+    const unlockForm = document.querySelector('#unlock-form');
+    const unlockStatus = document.querySelector('#unlock-status');
+    const adminPasswordInput = document.querySelector('#admin-password');
+    const lockAdminButton = document.querySelector('#lock-admin');
+    const deployMeta = document.querySelector('#deploy-meta');
+    const deployTips = document.querySelector('#deploy-tips');
+    const securityTag = document.querySelector('#security-tag');
     let sessionId;
     let timer;
     let latestAccount;
     let canLogout = false;
     let canUseCli = false;
+    let passwordRequired = false;
+    let unlocked = true;
 
     const setStatus = (message, tone) => {
       status.textContent = message;
       status.classList.remove('ok', 'err');
       if (tone) status.classList.add(tone);
+    };
+
+    const setUnlockStatus = (message, tone) => {
+      unlockStatus.textContent = message;
+      unlockStatus.classList.remove('ok', 'err');
+      if (tone) unlockStatus.classList.add(tone);
+    };
+
+    const applyDeploySummary = (payload) => {
+      const mode = payload.deployMode || 'local';
+      passwordRequired = !!payload.adminPasswordRequired;
+      unlocked = !passwordRequired || !!payload.adminUnlocked;
+      if (statDeploy) statDeploy.textContent = mode;
+      if (deployPill) {
+        deployPill.textContent = mode;
+        deployPill.classList.toggle('vps', mode === 'vps');
+        deployPill.classList.toggle('local', mode !== 'vps');
+      }
+      if (gateModePill) {
+        gateModePill.textContent = mode;
+        gateModePill.classList.toggle('vps', mode === 'vps');
+        gateModePill.classList.toggle('local', mode !== 'vps');
+      }
+      if (securityTag) {
+        securityTag.textContent = passwordRequired ? (unlocked ? 'unlocked' : 'locked') : 'open';
+        securityTag.className = 'tag ' + (passwordRequired ? (unlocked ? 'ok' : 'warn') : 'info');
+      }
+      if (lockAdminButton) {
+        if (passwordRequired) lockAdminButton.classList.remove('hidden');
+        else lockAdminButton.classList.add('hidden');
+        lockAdminButton.disabled = !unlocked;
+      }
+      if (adminGate) {
+        adminGate.classList.toggle('open', passwordRequired && !unlocked);
+        adminGate.setAttribute('aria-hidden', passwordRequired && !unlocked ? 'false' : 'true');
+      }
+      if (deployMeta) {
+        deployMeta.textContent =
+          'Mode ' + mode +
+          ' · host ' + (payload.apiHost || '—') +
+          ' · admin password ' + (passwordRequired ? 'enabled' : 'off (default)') +
+          (payload.callbackPublicHost ? ' · callback ' + (payload.callbackProtocol || 'http') + '://' + payload.callbackPublicHost + ':' + (payload.callbackPublicPort || '56122') : '');
+      }
+      if (deployTips) {
+        deployTips.innerHTML = '';
+        for (const tip of payload.tips || []) {
+          const item = document.createElement('li');
+          item.textContent = tip;
+          deployTips.appendChild(item);
+        }
+      }
     };
 
     const initials = (value) => {
@@ -993,16 +1125,52 @@ function loginPage() {
     const savedKey = localStorage.getItem(KEY_STORAGE);
     apiKeyInput.value = savedKey || 'local-client-key';
     persistKey();
+
+    unlockForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      setUnlockStatus('Unlocking...', null);
+      const response = await fetch('/auth/grok-build/unlock', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ password: adminPasswordInput?.value || '' }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setUnlockStatus(payload.error?.message || 'Unlock failed.', 'err');
+        return;
+      }
+      applyDeploySummary(payload);
+      setUnlockStatus('Admin unlocked.', 'ok');
+      setStatus('Admin unlocked.', 'ok');
+      await loadAccounts();
+    });
+
+    lockAdminButton?.addEventListener('click', async () => {
+      const response = await fetch('/auth/grok-build/lock', { method: 'POST' });
+      const payload = await response.json().catch(() => ({}));
+      applyDeploySummary({ ...payload, adminUnlocked: false, adminPasswordRequired: true });
+      setStatus('Admin locked.', null);
+      setUnlockStatus('Password required for management actions.', null);
+      if (adminPasswordInput) adminPasswordInput.value = '';
+      accounts.innerHTML = '';
+      poolMeta.textContent = 'Unlock admin to load accounts.';
+    });
+
     void (async () => {
       const response = await fetch('/auth/grok-build/proxy');
       const payload = await response.json().catch(() => ({}));
       if (response.ok) {
+        applyDeploySummary(payload);
         proxyMeta.textContent = payload.usingDefaultKey
           ? 'Using default proxy API key: local-client-key (set GROK_BUILD_API_KEY to override).'
           : 'Custom proxy API key is configured on the server. Enter the same key here and for all clients.';
         if (payload.usingDefaultKey && payload.defaultApiKey && !savedKey) {
           apiKeyInput.value = payload.defaultApiKey;
           persistKey();
+        }
+        if (passwordRequired && !unlocked) {
+          poolMeta.textContent = 'Unlock admin to load accounts and quota.';
+          return;
         }
       } else {
         proxyMeta.textContent = 'Could not load proxy settings.';
@@ -1582,6 +1750,8 @@ export async function handleAnthropicApiRequest(
     if (request.method === 'GET' && pathname === '/auth/grok-build/proxy') {
       const env = options.env ?? process.env;
       const key = resolveProxyApiKey(env);
+      const security = deploySecuritySummary(env);
+      const unlocked = !security.adminPasswordRequired || !adminUnlockError(request, env);
       return Response.json({
         basePath: '/v1',
         // Only reveal whether the default key is active — never echo custom secrets.
@@ -1590,14 +1760,71 @@ export async function handleAnthropicApiRequest(
         defaultApiKey: key === DEFAULT_PROXY_API_KEY ? DEFAULT_PROXY_API_KEY : null,
         header: 'x-api-key',
         bearer: true,
+        ...security,
+        adminUnlocked: unlocked,
       });
     }
 
-    const authError = clientAuthError(request, options.env ?? process.env);
+    if (request.method === 'POST' && pathname === '/auth/grok-build/unlock') {
+      const env = options.env ?? process.env;
+      const expected = resolveAdminPassword(env);
+      if (!expected) {
+        return Response.json({
+          unlocked: true,
+          ...deploySecuritySummary(env),
+          adminUnlocked: true,
+          message: 'Admin password is not configured (default open).',
+        });
+      }
+      const body = await requestJson(request);
+      const password = isRecord(body) && typeof body.password === 'string' ? body.password : '';
+      if (!passwordsMatch(password, expected)) {
+        return anthropicErrorResponse(401, 'Invalid admin password.', 'authentication_error');
+      }
+      const token = createAdminSessionToken(env);
+      return Response.json(
+        {
+          unlocked: true,
+          ...deploySecuritySummary(env),
+          adminUnlocked: true,
+        },
+        {
+          headers: {
+            'set-cookie': adminSessionCookieHeader(token, env),
+          },
+        },
+      );
+    }
+
+    if (request.method === 'POST' && pathname === '/auth/grok-build/lock') {
+      const env = options.env ?? process.env;
+      return Response.json(
+        {
+          unlocked: false,
+          ...deploySecuritySummary(env),
+          adminUnlocked: false,
+        },
+        {
+          headers: {
+            'set-cookie': clearAdminSessionCookieHeader(env),
+          },
+        },
+      );
+    }
+
+    const env = options.env ?? process.env;
+    const authError = clientAuthError(request, env);
     if (authError) return authError;
 
+    // Management routes optionally require admin unlock when password is set.
+    // /v1 clients continue to use only the proxy API key.
+    if (pathname.startsWith('/auth/grok-build/')) {
+      const unlockError = adminUnlockError(request, env);
+      if (unlockError) return unlockError;
+    }
+
     if (request.method === 'GET' && pathname === '/auth/grok-build/accounts') {
-      return accountPoolJson(options.env ?? process.env);
+      return accountPoolJson(env);
     }
 
     if (request.method === 'POST' && pathname === '/auth/grok-build/accounts') {
@@ -1722,8 +1949,9 @@ function serverListen(server: Server, host: string, port: number) {
 }
 
 export async function startAnthropicApiServer(options: AnthropicApiServerOptions = {}) {
-  const host = options.host ?? process.env.GROK_BUILD_API_HOST ?? '127.0.0.1';
-  const port = options.port ?? Number.parseInt(process.env.GROK_BUILD_API_PORT || '8990', 10);
+  const env = options.env ?? process.env;
+  const host = options.host ?? resolveApiHost(env);
+  const port = options.port ?? Number.parseInt(env.GROK_BUILD_API_PORT || '8990', 10);
 
   const server = createServer(async (req, res) => {
     try {

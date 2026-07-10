@@ -191,6 +191,50 @@ manually in a private window.
 The admin page uses the same single proxy API key for all management calls.
 Default key is `local-client-key` (override with `GROK_BUILD_API_KEY`).
 
+### Local vs VPS deploy mode
+
+Defaults stay local-friendly:
+
+```bash
+# default — bind 127.0.0.1, no admin password
+export GROK_BUILD_DEPLOY_MODE=local
+bun run api
+```
+
+For a public/VPS host:
+
+```bash
+export GROK_BUILD_DEPLOY_MODE=vps          # binds 0.0.0.0 unless GROK_BUILD_API_HOST is set
+export GROK_BUILD_API_KEY="change-me"      # do not keep the default on a public host
+export GROK_BUILD_CALLBACK_HOST=0.0.0.0
+export GROK_BUILD_CALLBACK_PUBLIC_HOST="your-vps-domain.example"
+export GROK_BUILD_CALLBACK_PUBLIC_PORT=56122
+bun run api
+```
+
+### Optional admin password (off by default)
+
+Management routes under `/auth/grok-build/*` accept the proxy API key as usual.
+If you also set `GROK_BUILD_ADMIN_PASSWORD`, the admin UI must unlock first
+(session cookie). Leave it unset for open local use.
+
+```bash
+# optional public hardening — unset means no password gate
+export GROK_BUILD_ADMIN_PASSWORD="choose-a-strong-password"
+# optional: GROK_BUILD_ADMIN_SESSION_SECRET=random-string
+# optional: GROK_BUILD_ADMIN_COOKIE_SECURE=1   # when serving admin over HTTPS
+```
+
+Unlock / lock:
+
+```bash
+curl -s -c cookies.txt -X POST http://127.0.0.1:8990/auth/grok-build/unlock \
+  -H 'content-type: application/json' \
+  -d '{"password":"choose-a-strong-password"}'
+
+curl -s -b cookies.txt -X POST http://127.0.0.1:8990/auth/grok-build/lock
+```
+
 ## WebSearch
 
 Claude Code can send Anthropic server-tool requests where the only tool is
@@ -267,6 +311,8 @@ export GROK_BUILD_CALLBACK_URL="https://your-vps-domain.example/callback"
 | `/cc/v1/messages/count_tokens` | POST | Claude Code alias for token estimate |
 | `/v1/chat/completions` | POST | OpenAI-compatible chat completions |
 | `/auth/grok-build/login` | GET | Browser admin for account login and saving |
+| `/auth/grok-build/unlock` | POST | Optional admin password unlock (sets session cookie) |
+| `/auth/grok-build/lock` | POST | Clear admin unlock session |
 | `/auth/grok-build/accounts` | GET | List redacted account summaries with quota |
 | `/auth/grok-build/accounts` | POST | Save an account into the account file |
 | `/auth/grok-build/accounts` | DELETE | Log out / remove an account |
@@ -295,7 +341,11 @@ export GROK_BUILD_CALLBACK_URL="https://your-vps-domain.example/callback"
 | `GROK_BUILD_ACCOUNT_RETRIES` | `3` | Max attempts per account |
 | `GROK_BUILD_ACCOUNT_REQUEST_RETRIES` | `9` | Max upstream attempts per request |
 | `GROK_BUILD_API_KEY` | `local-client-key` | Single proxy API key for clients + admin UI |
-| `GROK_BUILD_API_HOST` | `127.0.0.1` | Local API host |
+| `GROK_BUILD_DEPLOY_MODE` | `local` | `local` (bind 127.0.0.1) or `vps` (bind 0.0.0.0) |
+| `GROK_BUILD_ADMIN_PASSWORD` | unset | Optional admin unlock password; empty = no password gate |
+| `GROK_BUILD_ADMIN_SESSION_SECRET` | derived | Optional HMAC secret for admin session cookies |
+| `GROK_BUILD_ADMIN_COOKIE_SECURE` | unset | Set `1`/`true` to mark admin session cookie Secure |
+| `GROK_BUILD_API_HOST` | mode default | Explicit API host override (`local`→`127.0.0.1`, `vps`→`0.0.0.0`) |
 | `GROK_BUILD_API_PORT` | `8990` | Local API port |
 | `GROK_BUILD_OAUTH_CLIENT_ID` | built-in | OAuth client ID override |
 | `GROK_BUILD_CALLBACK_HOST` | `127.0.0.1` | OAuth loopback callback host |
